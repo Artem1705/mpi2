@@ -3,24 +3,70 @@
 #include <math.h>
 #include <omp.h>
 
-double f(double x) { return sin(x); }
+// Функция, которую интегрируем (можно заменить на любую другую)
+double f(double x) {
+    return sin(x); // Пример: sin(x)
+}
 
-int main(int argc, char *argv[]) {
-    double a = atof(argv[1]), b = atof(argv[2]);
-    int N = atoi(argv[3]), threads = atoi(argv[4]);
-    double h = (b - a) / N, sum = 0.0;
+int main(int argc, char* argv[]) {
+    double a = 0.0;    // Нижний предел
+    double b = M_PI;   // Верхний предел
+    int N = 100000000; // Количество разбиений (можно увеличить для нагрузки)
     
-    omp_set_num_threads(threads);
-    double start = omp_get_wtime();
+    if (argc > 1) N = atoi(argv[1]);
     
-    #pragma omp parallel for reduction(+:sum)
-    for (int i = 0; i < N; i++) {
-        sum += f(a + i * h);
+    double h = (b - a) / N;
+    double total_sum = 0.0;
+    double start_time, end_time;
+    
+    // Тестируем разное количество потоков
+    int threads_list[] = {1, 2, 4, 8, 16};
+    int num_tests = sizeof(threads_list) / sizeof(threads_list[0]);
+    
+    printf("Интегрирование f(x) = sin(x) на [0, pi]\n");
+    printf("Число разбиений N = %d\n\n", N);
+    
+    double seq_time = 0.0;
+    
+    for (int t = 0; t < num_tests; t++) {
+        int num_threads = threads_list[t];
+        total_sum = 0.0;
+        
+        omp_set_num_threads(num_threads);
+        start_time = omp_get_wtime();
+        
+        #pragma omp parallel
+        {
+            double local_sum = 0.0;
+            #pragma omp for
+            for (int i = 0; i < N; i++) {
+                double x = a + i * h;
+                local_sum += f(x);
+            }
+            
+            #pragma omp atomic
+            total_sum += local_sum;
+        }
+        
+        total_sum *= h;
+        end_time = omp_get_wtime();
+        
+        double exec_time = end_time - start_time;
+        
+        if (num_threads == 1) {
+            seq_time = exec_time;
+        }
+        
+        printf("Потоков: %2d | Время: %.4f сек | ", num_threads, exec_time);
+        printf("Результат: %.10f", total_sum);
+        
+        if (num_threads > 1 && seq_time > 0) {
+            double speedup = seq_time / exec_time;
+            printf(" | Ускорение: %.2f\n", speedup);
+        } else {
+            printf("\n");
+        }
     }
     
-    double integral = h * sum;
-    double time = omp_get_wtime() - start;
-    
-    printf("Integral: %.10f\nTime: %.6f\nThreads: %d\n", integral, time, threads);
     return 0;
 }
